@@ -25,7 +25,9 @@ jobs:
       - run: flutter test
       - run: flutter build apk --release
       - name: Rename APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk absensi-csu-${{ github.ref_name }}.apk
+        run: |
+          NAME="${GITHUB_REF_NAME//\//-}"
+          cp build/app/outputs/flutter-apk/app-release.apk "absensi-csu-${NAME}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: absensi-csu-apk
