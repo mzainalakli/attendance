@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "tw.edu.csu.csu_attendance"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
