@@ -4,6 +4,11 @@ on:
     branches: ['**']
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag release (kosong = hanya build, tanpa release)'
+        required: false
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -33,10 +38,11 @@ jobs:
           name: absensi-csu-apk
           path: absensi-csu-*.apk
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ github.ref_name }}" absensi-csu-*.apk \
-            --title "Absensi CSU ${{ github.ref_name }}" \
+          TAG="${{ inputs.tag || github.ref_name }}"
+          gh release create "$TAG" absensi-csu-*.apk --target "${{ github.sha }}" \
+            --title "Absensi CSU $TAG" \
             --notes "APK Android (ditandatangani kunci debug; aktifkan 'instal dari sumber tidak dikenal' untuk memasang). Login Google pertama kali: ketuk kartu."
