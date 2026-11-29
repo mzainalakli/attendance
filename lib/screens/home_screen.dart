@@ -6,9 +6,11 @@ import '../services/background_service.dart';
 import '../services/notification_service.dart';
 import '../services/permission_service.dart';
 import '../services/status_checker.dart';
+import '../services/update_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/item_form_dialog.dart';
 import '../widgets/status_card.dart';
+import '../widgets/update_dialog.dart';
 import 'detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -40,7 +42,24 @@ class _HomeScreenState extends State<HomeScreen> {
     await PermissionService.requestAll();
     await NotificationService.init();
     await BackgroundService.scheduleNext();
-    if (mounted) _refreshAll();
+    if (mounted) {
+      _checkUpdate(silent: true);
+      _refreshAll();
+    }
+  }
+
+  Future<void> _checkUpdate({bool silent = false}) async {
+    try {
+      final info = await UpdateService.checkLatest();
+      if (!mounted) return;
+      if (info.isNewer) {
+        await showUpdateDialog(context, info);
+      } else if (!silent) {
+        _snack('Sudah versi terbaru (v${info.currentVersion}).');
+      }
+    } catch (e) {
+      if (!silent) _snack('Gagal cek pembaruan: $e');
+    }
   }
 
   void _snack(String msg) {
@@ -182,12 +201,14 @@ class _HomeScreenState extends State<HomeScreen> {
               if (v == 'notif') _testNotification();
               if (v == 'bg') _testBackground();
               if (v == 'perm') PermissionService.requestAll();
+              if (v == 'update') _checkUpdate();
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'notif', child: Text('Tes notifikasi')),
               PopupMenuItem(
                   value: 'bg', child: Text('Jalankan cek latar belakang')),
               PopupMenuItem(value: 'perm', child: Text('Minta izin ulang')),
+              PopupMenuItem(value: 'update', child: Text('Cek pembaruan')),
             ],
           ),
         ],

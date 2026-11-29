@@ -1,6 +1,7 @@
 import 'package:csu_attendance/models/monitor_item.dart';
 import 'package:csu_attendance/models/student_info.dart';
 import 'package:csu_attendance/services/background_service.dart';
+import 'package:csu_attendance/services/update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -56,5 +57,12 @@ void main() {
     expect(isInAttendanceWindow(DateTime.utc(2026, 1, 1, 0, 30)), true);
     expect(isInAttendanceWindow(DateTime.utc(2026, 1, 1, 1)), false);
     expect(isInAttendanceWindow(DateTime.utc(2026, 1, 1, 15)), false);
+  });
+
+  test('compareVersions', () {
+    expect(compareVersions('v1.1.0', '1.0.0') > 0, true);
+    expect(compareVersions('1.0.0', '1.0.0+5'), 0);
+    expect(compareVersions('1.10.0', '1.2.0') > 0, true);
+    expect(compareVersions('1.0', '1.0.1') < 0, true);
   });
 }
