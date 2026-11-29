@@ -95,3 +95,9 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# flutter_inappwebview_android 1.1.3 memakai `proguard-android.txt` yang ditolak
+# AGP 9; salinan ini hanya mengganti ke `proguard-android-optimize.txt`.
+dependency_overrides:
+  flutter_inappwebview_android:
+    path: packages/flutter_inappwebview_android
