@@ -1,6 +1,8 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../models/app_settings.dart';
 import '../models/monitor_item.dart';
+import '../models/student_info.dart';
 
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
@@ -28,23 +30,63 @@ class NotificationService {
     _ready = true;
   }
 
-  /// Tampilkan notifikasi prioritas tinggi berisi daftar yang belum absen.
-  static Future<void> showNotCheckedIn(List<MonitorItem> pending) async {
+  /// Ringkasan hasil cek: siapa yang belum / sudah absen (dan yang gagal dicek).
+  /// Prioritas tinggi; judul memperingatkan jika ada yang belum absen.
+  static Future<void> showSummary(
+    List<MonitorItem> items, {
+    required int utcOffsetMinutes,
+  }) async {
     await init();
-    final names = pending.map(displayName).toList();
-    final body = names.length == 1
-        ? '${names.first} belum absen malam!'
-        : 'Belum absen: ${names.join(', ')}';
+    final pending = <String>[];
+    final done = <String>[];
+    final other = <String>[];
+    for (final it in items) {
+      final name = displayName(it);
+      if (it.lastError != null) {
+        other.add('$name — ${it.lastError}');
+        continue;
+      }
+      switch (it.lastStatus.state) {
+        case AttendanceState.notCheckedIn:
+          pending.add(name);
+        case AttendanceState.checkedIn:
+          done.add(name);
+        case AttendanceState.outsideWindow:
+          other.add('$name — di luar jam absen');
+        case AttendanceState.error:
+          other.add('$name — error ${it.lastStatus?.code ?? ''}'.trim());
+        case AttendanceState.unknown:
+          other.add('$name — status tidak diketahui');
+      }
+    }
+
+    final local = DateTime.now().toUtc().add(Duration(minutes: utcOffsetMinutes));
+    final clock = '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')} '
+        '${AppSettings.formatOffset(utcOffsetMinutes)}';
+
+    final title = pending.isNotEmpty
+        ? '${pending.length} belum absen ($clock)'
+        : done.isNotEmpty
+            ? 'Semua sudah absen ($clock)'
+            : 'Pengecekan absensi ($clock)';
+    final lines = <String>[
+      if (pending.isNotEmpty) 'Belum absen: ${pending.join(', ')}',
+      if (done.isNotEmpty) 'Sudah absen: ${done.join(', ')}',
+      if (other.isNotEmpty) 'Lainnya: ${other.join('; ')}',
+    ];
+    final body = lines.isEmpty ? 'Tidak ada data aktif.' : lines.join('\n');
+
     await _plugin.show(
       id: reminderId,
-      title: 'Segera absen malam asrama',
-      body: body,
+      title: title,
+      body: lines.isEmpty ? body : lines.first,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           channelId,
           'Pengingat Absensi',
           channelDescription:
-              'Pengingat absensi malam asrama yang belum dilakukan',
+              'Ringkasan status absensi malam asrama pada jam yang diatur',
           importance: Importance.max,
           priority: Priority.high,
           category: AndroidNotificationCategory.reminder,

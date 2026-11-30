@@ -1,76 +1,68 @@
 import 'package:workmanager/workmanager.dart';
 
-import '../models/monitor_item.dart';
-import '../models/student_info.dart';
+import '../models/app_settings.dart';
 import 'notification_service.dart';
+import 'settings_service.dart';
 import 'status_checker.dart';
 import 'storage_service.dart';
 
 const String kCheckTask = 'csu_attendance_check';
 const String _uniqueName = 'csu_attendance_next_check';
 
-/// Jadwal pengecekan malam (waktu Taiwan, UTC+8): jam, menit.
-const List<(int, int)> kCheckSlots = [(22, 30), (0, 15)];
-
-/// Rentang jam absen (waktu Taiwan): 21:00 – 01:00.
-const int kWindowStartHour = 21;
-const int kWindowEndHour = 1;
-
-DateTime _taiwanNow() =>
-    DateTime.now().toUtc().add(const Duration(hours: 8));
-
-/// Apakah [tw] (waktu Taiwan) berada dalam 21:00–01:00.
-bool isInAttendanceWindow(DateTime tw) =>
-    tw.hour >= kWindowStartHour || tw.hour < kWindowEndHour;
-
-/// Selisih waktu sampai slot berikutnya (> 1 menit ke depan).
-Duration delayUntilNextSlot({DateTime? nowUtc}) {
-  final now = (nowUtc ?? DateTime.now().toUtc());
-  final twNow = now.add(const Duration(hours: 8));
-  Duration? best;
-  for (final (h, m) in kCheckSlots) {
-    for (var dayOffset = 0; dayOffset <= 1; dayOffset++) {
-      final slot = DateTime.utc(twNow.year, twNow.month, twNow.day + dayOffset, h, m);
-      final d = slot.difference(twNow);
-      if (d > const Duration(minutes: 1) && (best == null || d < best)) {
-        best = d;
+/// Waktu slot berikutnya (UTC), atau null jika tidak ada jam / dimatikan.
+/// Slot dihitung sebagai jam dinding pada zona waktu [AppSettings.utcOffsetMinutes].
+DateTime? nextSlotUtc(AppSettings s, {DateTime? nowUtc}) {
+  if (!s.enabled || s.times.isEmpty) return null;
+  final now = nowUtc ?? DateTime.now().toUtc();
+  final offset = Duration(minutes: s.utcOffsetMinutes);
+  final local = now.add(offset); // jam dinding di zona terpilih (berlabel UTC)
+  DateTime? best;
+  for (var day = 0; day <= 1; day++) {
+    for (final t in s.times) {
+      final slotLocal =
+          DateTime.utc(local.year, local.month, local.day + day, t ~/ 60, t % 60);
+      final slotUtc = slotLocal.subtract(offset);
+      if (slotUtc.difference(now) > const Duration(minutes: 1) &&
+          (best == null || slotUtc.isBefore(best))) {
+        best = slotUtc;
       }
     }
   }
-  return best ?? const Duration(hours: 1);
+  return best;
+}
+
+/// Selisih waktu sampai slot berikutnya (null bila tidak ada).
+Duration? delayUntilNextSlot(AppSettings s, {DateTime? nowUtc}) {
+  final next = nextSlotUtc(s, nowUtc: nowUtc);
+  if (next == null) return null;
+  return next.difference(nowUtc ?? DateTime.now().toUtc());
 }
 
 /// Entry point isolate background (WorkManager).
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
-    final force = inputData?['force'] == true;
+    final manual = inputData?['manual'] == true;
     try {
-      await runBackgroundCheck(force: force);
+      await runBackgroundCheck();
     } catch (_) {
       // Jangan gagalkan jadwal; lanjut ke slot berikutnya.
     }
-    if (!force) await BackgroundService.scheduleNext();
+    if (!manual) await BackgroundService.scheduleNext();
     return true;
   });
 }
 
-/// Cek semua item aktif; notifikasi bila ada yang belum absen.
-/// Mengembalikan daftar item yang belum absen.
-Future<List<MonitorItem>> runBackgroundCheck({bool force = false}) async {
-  if (!force && !isInAttendanceWindow(_taiwanNow())) return [];
+/// Cek semua item aktif lalu tampilkan ringkasan (sudah / belum absen).
+Future<void> runBackgroundCheck() async {
   final items = await StorageService.load();
+  if (!items.any((e) => e.isEnabled)) return;
   await StatusChecker.checkAll(items);
-  final pending = items
-      .where((e) =>
-          e.isEnabled &&
-          e.lastError == null &&
-          e.lastStatus.state == AttendanceState.notCheckedIn)
-      .toList();
-  if (pending.isNotEmpty) {
-    await NotificationService.showNotCheckedIn(pending);
-  }
-  return pending;
+  final settings = await SettingsService.load();
+  await NotificationService.showSummary(
+    items.where((e) => e.isEnabled).toList(),
+    utcOffsetMinutes: settings.utcOffsetMinutes,
+  );
 }
 
 class BackgroundService {
@@ -78,28 +70,33 @@ class BackgroundService {
     await Workmanager().initialize(callbackDispatcher);
   }
 
-  /// Jadwalkan satu pengecekan pada slot malam berikutnya (22:30 / 00:15 UTC+8).
-  /// Setiap eksekusi menjadwalkan ulang slot sesudahnya.
+  /// Jadwalkan pengecekan pada jam berikutnya sesuai pengaturan; setiap
+  /// eksekusi menjadwalkan ulang slot sesudahnya. Dipanggil lagi setiap
+  /// pengaturan berubah (menggantikan jadwal lama).
   static Future<void> scheduleNext() async {
+    final s = await SettingsService.load();
+    final delay = delayUntilNextSlot(s);
+    if (delay == null) {
+      await Workmanager().cancelByUniqueName(_uniqueName);
+      return;
+    }
     await Workmanager().registerOneOffTask(
       _uniqueName,
       kCheckTask,
-      initialDelay: delayUntilNextSlot(),
+      initialDelay: delay,
       existingWorkPolicy: ExistingWorkPolicy.replace,
       constraints: Constraints(networkType: NetworkType.connected),
     );
   }
 
-  /// Jalankan pengecekan latar belakang sekarang (untuk uji coba).
+  /// Jalankan pengecekan latar belakang sekarang (uji coba).
   static Future<void> runNow() async {
     await Workmanager().registerOneOffTask(
       'csu_attendance_now',
       kCheckTask,
-      inputData: {'force': true},
+      inputData: {'manual': true},
       existingWorkPolicy: ExistingWorkPolicy.replace,
       constraints: Constraints(networkType: NetworkType.connected),
     );
   }
-
-  static Future<void> cancel() => Workmanager().cancelAll();
 }

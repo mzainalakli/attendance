@@ -4,7 +4,6 @@ import 'student_info.dart';
 
 const String kGasBaseUrl =
     'https://script.google.com/macros/s/AKfycbzPFykUEJzYpTvWdorBd8eeKbcNgg83Kr_e0Ua3hCKpBCcUGV2uRnwqNmCzZbrBHZbgig/exec';
-const String kDefaultBed = 'X3042-C';
 
 /// Bentuk URL dari input pengguna: URL lengkap, atau kode bed saja.
 String buildUrlFromInput(String input) {

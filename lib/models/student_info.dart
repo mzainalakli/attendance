@@ -66,7 +66,7 @@ class StudentInfo {
         'code': code,
       };
 
-  /// "Kamar-Bed", mis. "X3042-C".
+  /// "Kamar-Bed", mis. "A1234-B".
   String get roomBed {
     final r = room ?? '';
     final b = bed ?? '';

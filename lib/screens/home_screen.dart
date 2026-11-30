@@ -4,6 +4,7 @@ import '../models/monitor_item.dart';
 import '../models/student_info.dart';
 import '../services/background_service.dart';
 import '../services/notification_service.dart';
+import '../services/settings_service.dart';
 import '../services/permission_service.dart';
 import '../services/status_checker.dart';
 import '../services/update_service.dart';
@@ -12,6 +13,7 @@ import '../widgets/item_form_dialog.dart';
 import '../widgets/status_card.dart';
 import '../widgets/update_dialog.dart';
 import 'detail_screen.dart';
+import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -162,15 +164,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _testNotification() async {
-    final pending = _items
-        .where((e) => e.lastStatus.state == AttendanceState.notCheckedIn)
-        .toList();
-    if (pending.isEmpty) {
-      await NotificationService.showInfo(
-          'Tes notifikasi', 'Notifikasi berfungsi. Semua sudah absen / belum dicek.');
-    } else {
-      await NotificationService.showNotCheckedIn(pending);
-    }
+    final settings = await SettingsService.load();
+    await NotificationService.showSummary(
+      _items.where((e) => e.isEnabled).toList(),
+      utcOffsetMinutes: settings.utcOffsetMinutes,
+    );
   }
 
   @override
@@ -202,8 +200,16 @@ class _HomeScreenState extends State<HomeScreen> {
               if (v == 'bg') _testBackground();
               if (v == 'perm') PermissionService.requestAll();
               if (v == 'update') _checkUpdate();
+              if (v == 'settings') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+                );
+              }
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                  value: 'settings', child: Text('Pengaturan notifikasi')),
               PopupMenuItem(value: 'notif', child: Text('Tes notifikasi')),
               PopupMenuItem(
                   value: 'bg', child: Text('Jalankan cek latar belakang')),
@@ -235,8 +241,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 Expanded(
                   child: _items.isEmpty
-                      ? const Center(
-                          child: Text('Belum ada data. Ketuk + untuk menambah.'))
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.bed_outlined, size: 56),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'Belum ada data.\nKetuk + untuk menambah kamar/bed yang ingin dipantau.',
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 16),
+                                FilledButton.icon(
+                                  onPressed: _add,
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Tambah Data'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
                       : RefreshIndicator(
                           onRefresh: _refreshAll,
                           child: ListView.builder(

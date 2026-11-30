@@ -67,7 +67,7 @@ class _ItemFormDialogState extends State<_ItemFormDialog> {
                 controller: _url,
                 decoration: const InputDecoration(
                   labelText: 'URL lengkap atau kode Bed',
-                  hintText: 'mis. X3042-C',
+                  hintText: 'mis. A1234-B',
                   helperText:
                       'Kode Bed otomatis dibuat menjadi URL GAS',
                   helperMaxLines: 2,

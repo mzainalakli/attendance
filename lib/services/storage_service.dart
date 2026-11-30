@@ -15,17 +15,7 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final raw = prefs.getString(_key);
-    if (raw == null) {
-      final defaults = [
-        MonitorItem(
-          id: _uuid.v4(),
-          label: 'Kamar Saya',
-          url: buildUrlFromInput(kDefaultBed),
-        ),
-      ];
-      await save(defaults);
-      return defaults;
-    }
+    if (raw == null) return []; // Data diisi sendiri oleh pengguna.
     try {
       return MonitorItem.decodeList(raw);
     } catch (_) {
